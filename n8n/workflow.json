@@ -1,0 +1,252 @@
+{
+  "name": "Lead Automation System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-webhook",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "test-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.name}}",
+              "operation": "isNotEmpty"
+            },
+            {
+              "value1": "={{$json.body.email}}",
+              "operation": "isNotEmpty"
+            },
+            {
+              "value1": "={{$json.body.company}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "2",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/enrich",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "name",
+              "value": "={{$node[\"Webhook Trigger\"].json[\"body\"][\"name\"]}}"
+            },
+            {
+              "name": "email",
+              "value": "={{$node[\"Webhook Trigger\"].json[\"body\"][\"email\"]}}"
+            },
+            {
+              "name": "company",
+              "value": "={{$node[\"Webhook Trigger\"].json[\"body\"][\"company\"]}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3",
+      "name": "HTTP Request: Enrich",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [650, 280]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            {
+              "name": "message",
+              "value": "I am interested in your services"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4",
+      "name": "Set Node",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [850, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/classify",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "={{$json[\"message\"]}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5",
+      "name": "HTTP Request: Classify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1050, 280]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_DOCUMENT_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{$node[\"Webhook Trigger\"].json[\"body\"][\"name\"]}}",
+            "email": "={{$node[\"Webhook Trigger\"].json[\"body\"][\"email\"]}}",
+            "company": "={{$node[\"Webhook Trigger\"].json[\"body\"][\"company\"]}}",
+            "linkedin_url": "={{$node[\"HTTP Request: Enrich\"].json[\"linkedin_url\"]}}",
+            "company_size": "={{$node[\"HTTP Request: Enrich\"].json[\"company_size\"]}}",
+            "industry": "={{$node[\"HTTP Request: Enrich\"].json[\"industry\"]}}",
+            "intent": "={{$json[\"intent\"]}}",
+            "confidence": "={{$json[\"confidence\"]}}",
+            "processed_at": "={{new Date().toISOString()}}"
+          }
+        },
+        "options": {}
+      },
+      "id": "6",
+      "name": "Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1250, 280]
+    },
+    {
+      "parameters": {
+        "webhookUri": "={{$env.SLACK_WEBHOOK_URL}}",
+        "text": "New Lead Processed\n\nName: {{$node[\"Webhook Trigger\"].json[\"body\"][\"name\"]}}\nCompany: {{$node[\"Webhook Trigger\"].json[\"body\"][\"company\"]}}\nIntent: {{$json[\"intent\"]}}\nConfidence: {{$json[\"confidence\"]}}",
+        "otherOptions": {}
+      },
+      "id": "7",
+      "name": "Slack Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1450, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\",\n  \"message\": \"Lead processed successfully\"\n}",
+        "options": {}
+      },
+      "id": "8",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1650, 280]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request: Enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request: Enrich": {
+      "main": [
+        [
+          {
+            "node": "Set Node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Node": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request: Classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request: Classify": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Slack Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notification": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {}
+}
